@@ -20,7 +20,7 @@ _CPU_COUNT = os.cpu_count() or 4
 _OPTIMAL_THREADS = min(max(_CPU_COUNT - 1, 4), 16)  # 至少4，最多16，留1核给系统
 
 
-from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling.document_converter import DocumentConverter, PdfFormatOption, WordFormatOption
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import (
     PdfPipelineOptions,

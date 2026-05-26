@@ -161,6 +161,7 @@ def load_user_library(username: str) -> dict[str, Any]:
 
 
 def save_user_library(username: str, library: dict[str, Any]) -> None:
+    print(f"[save user library] 保存用户信息-{username}")
     user_dir = _user_dir(username)
     if not user_dir.exists():
         raise FileNotFoundError("用户不存在")
