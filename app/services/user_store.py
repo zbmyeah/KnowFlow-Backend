@@ -206,12 +206,6 @@ def save_user_library(username: str, library: dict[str, Any]) -> None:
 from app.config import settings
 async def delete_user(username: str) -> bool:
     set_global_settings(username=username)
-    # 删除用户信息目录
-    user_dir = _user_dir(username)
-    if user_dir.exists():
-        print(f"[delete user] 即将删除用户目录：{str(user_dir)}")
-        shutil.rmtree(user_dir)
-
     # 删除向量库
     try:
         vs = get_user_vectorstore(username=username)
@@ -233,8 +227,9 @@ async def delete_user(username: str) -> bool:
         if user_chroma_dir.exists():
             print(f"[delete user] 即将删除向量库：{str(user_chroma_dir)}")
             shutil.rmtree(user_chroma_dir)
+            print(f"[delete user] 成功删除向量库")
     except Exception as e:
-        print(f"[delete user] 删除向量库失败-{e}")
+        print(f"[delete user] 删除向量库失败-{str(e)}")
 
     # 删除agent memory
     try:
@@ -255,14 +250,26 @@ async def delete_user(username: str) -> bool:
         if agent_memory_dir.exists():
             print(f"[delete user] 即将删除Memory：{str(agent_memory_dir)}")
             shutil.rmtree(agent_memory_dir)
+            print(f"[delete user] 成功删除Memory")
     except Exception as e:
-        print(f"[delete user] 删除agent memory失败-{e}")
+        print(f"[delete user] 删除agent memory失败-{str(e)}")
         return False
     
+    try:
+        # 删除用户信息目录
+        user_dir = _user_dir(username)
+        if user_dir.exists():
+            print(f"[delete user] 即将删除用户目录：{str(user_dir)}")
+            shutil.rmtree(user_dir)
+            print(f"[delete user] 成功删除用户目录")
+    except Exception as e:
+        print(f"[delete user] 删除用户目录失败失败-{str(e)}")
+        return False
     # 删除润色文档目录
     polished_notes_root = ensure_polished_notes_dir()
     polished_notes_dir = polished_notes_root / username
     if polished_notes_dir.exists():
         print(f"[delete user] 即将删除润色文档目录：{str(polished_notes_dir)}")
         shutil.rmtree(polished_notes_dir)
+        print(f"[delete user] 成功删除润色文档目录")
     return True

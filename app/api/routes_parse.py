@@ -396,6 +396,7 @@ from langchain_core.messages import AIMessageChunk
 
 @router.get("/stream-answer")
 async def answer_in_streaming_mode(
+    request: Request,
     question: str = Query(description="问题"),
     note_ids: List[str] = Query(description="笔记列表", default=[]),
     username: str = Query(description="笔记列表", default=settings.username),
@@ -410,22 +411,35 @@ async def answer_in_streaming_mode(
     runtime_config = {"configurable": {"thread_id": username}}
 
     async def generate():
-        async for chunk in agent.astream(
-            input={"messages": [("user", question)]},
-            config=runtime_config,
-            stream_mode="messages"
-        ):
-            msg = chunk[0]
-            if hasattr(msg, "content") and msg.content and isinstance(msg, AIMessageChunk):
-                yield f"data: {json.dumps({'type': 'delta', 'content': msg.content})}\n\n"
-                await asyncio.sleep(0)
-        allowed_ids = set(note_ids)
-        filtered_ids = [note_id for note_id in retrieved_note_ids if note_id in allowed_ids]
-        print(f"[智能问答] 匹配到{len(filtered_ids)}篇相关笔记")
-        retrieved_note_ids.clear()
-        print("[智能问答] 清空检索缓存")
-        print(f"[智能问答] ═══════════════════════════════════")
-        yield f"data: {json.dumps({'type': 'done', 'ref': filtered_ids})}\n\n"
+        try:
+            async for chunk in agent.astream(
+                input={"messages": [("user", question)]},
+                config=runtime_config,
+                stream_mode="messages"
+            ):
+                if await request.is_disconnected():
+                    print(f"[智能问答] 客户端已断开连接，停止生成")
+                    break
+                msg = chunk[0]
+                if hasattr(msg, "content") and msg.content and isinstance(msg, AIMessageChunk):
+                    yield f"data: {json.dumps({'type': 'delta', 'content': msg.content})}\n\n"
+                    await asyncio.sleep(0)
+        except Exception as e:
+            print(f"[智能问答] 生成出错")
+            raise e
+        finally:
+            if not await request.is_disconnected():
+                allowed_ids = set(note_ids)
+                filtered_ids = [note_id for note_id in retrieved_note_ids if note_id in allowed_ids]
+                print(f"[智能问答] 匹配到{len(filtered_ids)}篇相关笔记")
+                retrieved_note_ids.clear()
+                print("[智能问答] 清空检索缓存")
+                print(f"[智能问答] ═══════════════════════════════════")
+                yield f"data: {json.dumps({'type': 'done', 'ref': filtered_ids})}\n\n"
+            else:
+                print("[智能问答] 前端终止生成")
+                print(f"[智能问答] ═══════════════════════════════════")
+                yield f"data: {json.dumps({'type': 'done', 'ref': []})}\n\n"
     
     return StreamingResponse(generate(), media_type="text/event-stream")
     
