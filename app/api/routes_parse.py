@@ -153,20 +153,20 @@ async def _run_full_pipeline(
         await asyncio.sleep(0.1)
         
         # 2) 更新向量库        
-        # print(f"[pipeline] 🔄 正在分块 (chunk_size=8000, overlap=200)...")
-        # _pipeline_progresses[task_id] = 'embedding'
-        # splitter = RecursiveCharacterTextSplitter(
-        #     chunk_size=800,
-        #     chunk_overlap=200
-        # )
-        # chunks = splitter.split_text(markdown)
-        # print(f"[pipeline] 分块完成: {len(chunks)} 个")
-        # try:
-        #     rag_add(username=username, note_id=note_id, chunks=chunks, title=title)
-        # except Exception as e:
-        #     print(f"[更新向量库] ❌ 嵌入失败: {str(e)}")
-        #     raise HTTPException(status_code=500, detail=f"嵌入失败-{str(e)}")
-        # await asyncio.sleep(0.1)
+        print(f"[pipeline] 🔄 正在分块 (chunk_size=8000, overlap=200)...")
+        _pipeline_progresses[task_id] = 'embedding'
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=800,
+            chunk_overlap=200
+        )
+        chunks = splitter.split_text(markdown)
+        print(f"[pipeline] 分块完成: {len(chunks)} 个")
+        try:
+            rag_add(username=username, note_id=note_id, chunks=chunks, title=title)
+        except Exception as e:
+            print(f"[更新向量库] ❌ 嵌入失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"嵌入失败-{str(e)}")
+        await asyncio.sleep(0.1)
 
         # 3) 增强图片
         _pipeline_progresses[task_id] = 'enhancing_images'
@@ -391,7 +391,7 @@ from typing import List
 import json
 from app.agent import get_agent, retrieved_note_ids
 from fastapi.responses import StreamingResponse
-from fastapi import Query
+from fastapi import Query, Request
 from langchain_core.messages import AIMessageChunk
 
 @router.get("/stream-answer")
@@ -404,15 +404,12 @@ async def answer_in_streaming_mode(
     import asyncio
     
     print(f"[智能问答] ═══════════════════════════════════")
-    print(f"[智能问答] 👤 用户: {username}")
-    print(f"[智能问答] ❓ 问题: {question[:100]}")
-    print(f"[智能问答] 📚 可参考笔记: {len(note_ids)} 篇")
+    print(f"[智能问答] 为用户{username}回答问题: {question[:100]}，可参考笔记: {len(note_ids)} 篇")
     
     agent = await get_agent(username=username)
     runtime_config = {"configurable": {"thread_id": username}}
-    
+
     async def generate():
-        yield f"data: {json.dumps({'type': 'start', 'message': '开始生成...'})}\n\n"
         async for chunk in agent.astream(
             input={"messages": [("user", question)]},
             config=runtime_config,
@@ -422,12 +419,11 @@ async def answer_in_streaming_mode(
             if hasattr(msg, "content") and msg.content and isinstance(msg, AIMessageChunk):
                 yield f"data: {json.dumps({'type': 'delta', 'content': msg.content})}\n\n"
                 await asyncio.sleep(0)
-        print(f"[智能问答] 🔍 检索到的笔记ID: {retrieved_note_ids}")
         allowed_ids = set(note_ids)
         filtered_ids = [note_id for note_id in retrieved_note_ids if note_id in allowed_ids]
-        print(f"[智能问答] ✅ 匹配到 {len(filtered_ids)} 篇相关笔记")
-        print("[智能问答] 🧹 清空检索缓存")
+        print(f"[智能问答] 匹配到{len(filtered_ids)}篇相关笔记")
         retrieved_note_ids.clear()
+        print("[智能问答] 清空检索缓存")
         print(f"[智能问答] ═══════════════════════════════════")
         yield f"data: {json.dumps({'type': 'done', 'ref': filtered_ids})}\n\n"
     

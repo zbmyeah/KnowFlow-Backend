@@ -70,7 +70,7 @@ def ensure_agent_memory_dir() -> Path:
 # Ollama 模型原生上下文长度映射表。Ollama 在 CPU-only 环境下默认仅分配 4096，
 # 必须通过 num_ctx 显式传递才能充分利用模型的完整上下文窗口。
 _OLLAMA_N_CTX_MAP: dict[str, int] = {
-    "qwen2.5:7b": 131072,
+    "qwen2.5:7b": 32768,
     "qwen2.5:3b-instruct-q4_K_M": 32768,
 }
 

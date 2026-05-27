@@ -12,6 +12,7 @@ from app.vectorstore import get_user_vectorstore, _VECTORSTORE_CACHE
 from app.services.set_global_settings import set_global_settings
 USER_INFO_FILE = "user_info.json"
 LIBRARY_FILE = "library.json"
+AVATAR_ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]{1,510}[A-Za-z0-9])$")
 
 
@@ -146,11 +147,46 @@ def get_user_profile(username: str) -> dict[str, str]:
             info_path.stat().st_mtime, tz=timezone.utc
         ).isoformat()
 
+    has_avatar = _avatar_ext(username) is not None
     return {
         "username": str(info.get("username") or _sanitize_username(username)),
         "registered_at": registered_at,
+        "avatar_uri": f"/api/v1/users/{username}/avatar" if has_avatar else "",
     }
 
+
+def _avatar_ext(username: str) -> str | None:
+    """返回已存在头像的文件扩展名（含点），不存在则返回 None"""
+    user_dir = _user_dir(username)
+    for ext in AVATAR_ALLOWED_EXTENSIONS:
+        avatar_path = user_dir / f"avatar{ext}"
+        if avatar_path.exists():
+            return ext
+    return None
+
+def get_avatar_path(username: str) -> Path | None:
+    """返回已存在头像的文件路径，不存在则返回 None"""
+    user_dir = _user_dir(username)
+    if not user_dir.exists():
+        return None
+    ext = _avatar_ext(username)
+    return user_dir / f"avatar{ext}" if ext else None
+
+def save_avatar(username: str, file_bytes: bytes, extension: str) -> None:
+    """保存用户头像，自动清理旧头像文件"""
+    ext = extension.lower()
+    if ext not in AVATAR_ALLOWED_EXTENSIONS:
+        raise ValueError(f"不支持的头像格式: {ext}")
+    user_dir = _user_dir(username)
+    if not user_dir.exists():
+        raise FileNotFoundError("用户不存在")
+    # 删除旧头像
+    old_ext = _avatar_ext(username)
+    if old_ext and old_ext != ext:
+        old_path = user_dir / f"avatar{old_ext}"
+        old_path.unlink(missing_ok=True)
+    avatar_path = user_dir / f"avatar{ext}"
+    avatar_path.write_bytes(file_bytes)
 
 def load_user_library(username: str) -> dict[str, Any]:
     user_dir = _user_dir(username)

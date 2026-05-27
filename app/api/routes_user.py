@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
 from app.agent import get_agent, _AGENT_CACHE
 
 from app.schemas.auth import (
@@ -6,6 +7,7 @@ from app.schemas.auth import (
     DeleteUserRequest,
     LibraryResponse,
     LoginRequest,
+    LoginResponse,
     RegisterRequest,
     SaveLibraryRequest,
     LogoutResponse,
@@ -20,7 +22,7 @@ from app.services.user_store import (
     save_user_library,
     verify_user,
 )
-from app.services.user_store import get_user_profile
+from app.services.user_store import get_user_profile, save_avatar, get_avatar_path
 
 router = APIRouter()
 
@@ -36,7 +38,7 @@ def register(params: RegisterRequest):
     return AuthResponse(success=True, message="注册成功")
 
 # 检验用户名和密码
-@router.post("/auth/check-login", response_model=LogoutResponse)
+@router.post("/auth/check-login", response_model=AuthResponse)
 def login(params: LoginRequest):
     try:
         if not params.zhipu_api_key.strip():
@@ -58,6 +60,36 @@ async def delete_current_user(params: DeleteUserRequest):
         raise HTTPException(status_code=404, detail="用户不存在")
     await delete_user(params.username)
     return AuthResponse(success=True, message="注销成功")
+
+from app.schemas.auth import LogoutRequest
+# 退出登录，由于用户登录时可能重新选择模型设置（比如修改了API KEY），因此必须删除agent实例下次重新创建
+@router.post("/auth/logout", response_model=AuthResponse)
+async def logout(params: LogoutRequest):
+    username = params.username
+    print(f"[logout] 用户{username}准备退出登录，删除其agent实例")
+    try:
+        agent = await get_agent(username=username)
+        conn = agent.checkpointer.conn
+        await conn.close()
+        print(f"[logout] 关闭Agent Memory数据库连接")
+        del _AGENT_CACHE[username]
+        print(f"[logout]成功删除用户{username}的agent实例")
+        import time
+        time.sleep(0.1)
+        import gc
+        gc.collect()
+        return AuthResponse(
+            success=True,
+            message="成功"
+        )
+
+    except Exception as e:
+        print(f"[logout] 删除用户{username}对应的agent实例失败——原因：{str(e)}")
+        return AuthResponse(
+            success=False,
+            message=f"删除用户{username}对应的agent实例失败：{str(e)}"
+        )
+        
 
 # 获取用户笔记库信息
 @router.get("/users/{username}/library", response_model=LibraryResponse)
@@ -88,6 +120,7 @@ def get_profile(username: str):
         success=True,
         username=profile["username"],
         registered_at=profile["registered_at"],
+        avatar_uri=profile.get("avatar_uri", ""),
     )
 
 from app.schemas.forgot_password import ForgotPasswordRequest, ForgotPasswordResponse
@@ -144,4 +177,36 @@ def reset_password(params: ResetPasswordRequest):
             success=False,
             message="用户不存在"
         )
+
+
+@router.post("/users/{username}/avatar", response_model=AuthResponse)
+def upload_avatar(username: str, file: UploadFile = File(...)):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="仅支持图片文件")
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower()
+    if not ext:
+        ext = "png"
+    ext = f".{ext}"
+    try:
+        save_avatar(username, file.file.read(), ext)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return AuthResponse(success=True, message="头像上传成功")
+
+
+@router.get("/users/{username}/avatar")
+def get_avatar(username: str):
+    path = get_avatar_path(username)
+    if path is None:
+        raise HTTPException(status_code=404, detail="头像不存在")
+    media_type_map = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+    }
+    media_type = media_type_map.get(path.suffix, "image/png")
+    return FileResponse(path, media_type=media_type)
 

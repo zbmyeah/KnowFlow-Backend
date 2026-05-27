@@ -14,6 +14,10 @@ class LoginRequest(BaseModel):
     password: str = Field(description="密码")
     zhipu_api_key: str = Field(min_length=1, description="Zhipu AI API Key")
 
+class LoginResponse(BaseModel):
+    success: bool = Field(description="是否成功")
+    message: str = Field(description="返回信息")
+
 
 class AuthResponse(BaseModel):
     success: bool = Field(description="是否成功")
@@ -43,3 +47,4 @@ class UserProfileResponse(BaseModel):
     success: bool = Field(description="success")
     username: str = Field(description="username")
     registered_at: str = Field(description="registered_at")
+    avatar_uri: str = Field(default="", description="avatar_uri")
